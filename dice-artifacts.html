@@ -43,13 +43,24 @@ main{width:100%;max-width:none;margin:0;padding:0;gap:0;height:100vh;height:100d
 .c7 .pip{box-shadow:0 0 3px #d0555570}.c7 .symbol{opacity:1}.c5 .symbol,.c6 .symbol{font-size:clamp(24px,5vw,48px);opacity:1}
 .gesturehint{color:#a0b6a9;font-size:13px!important}
 #catalogGrid{display:flex;flex-direction:column;gap:10px;margin:15px 0}.catalogItem{display:flex;gap:12px;align-items:center;min-height:51px}.catalogIcon{width:49px;height:49px;flex:none;border-radius:11px;display:grid;place-items:center;font-size:25px;border:1px solid #708e7c55}.catalogIcon.unknown{background:#ffffff06;color:#6b877b}.catalogDesc{font-size:12px;color:#b5c9bc;margin-top:3px;line-height:1.3}.catalogName{font-size:15px}.resultActions{display:flex;gap:10px}.resultActions button{flex:1}.resultActions #playAgain{background:#446d57;color:#f0f5ea}
+
+/* Discovery: show the complete recipe before it collapses into its artifact. */
+.recipeOutline{position:absolute;z-index:29;pointer-events:none;border:2px solid var(--glow);border-radius:13px;box-shadow:0 0 10px var(--glow),inset 0 0 8px var(--glow);animation:recipeTrace .48s ease-in-out both}
+@keyframes recipeTrace{0%{opacity:.25;filter:brightness(.7)}35%{opacity:1;filter:brightness(1.2)}100%{opacity:1;filter:brightness(1)}}
+.cell.recipeSource{z-index:12}
+.cell.recipeSource .face.front{outline:2px solid var(--recipe-glow);outline-offset:-2px;filter:brightness(1.28);box-shadow:0 0 10px var(--recipe-glow)}
+.cell.forging{z-index:26;transition:none;pointer-events:none}
+.cell.forging .solid{filter:drop-shadow(0 0 7px var(--recipe-glow))}
+.artifactHeading{display:flex;align-items:center;gap:12px;margin-bottom:14px}.artifactHeading h2{margin:2px 0 0;font-size:22px}.artifactHeading .catalogIcon{width:64px;height:64px;font-size:31px}
+.artifactPattern{display:grid;gap:4px;justify-content:center;margin:10px 0 16px;grid-auto-rows:43px}.miniDie{width:43px;height:43px;border-radius:9px;position:relative;border:1px solid #ffffff30;box-shadow:inset 0 1px 0 #ffffff35,inset 0 -3px 0 #0002}.miniDie.c0{background:linear-gradient(145deg,#568f79,#36705d);color:#cde0c8}.miniDie.c1{background:linear-gradient(145deg,#557e8a,#375b6a);color:#d5e2e3}.miniDie.c2{background:linear-gradient(145deg,#a35f56,#743b3b);color:#f5d7c6}
+@media(max-width:360px){.artifactPattern{grid-auto-rows:36px;gap:3px}.miniDie{height:36px;width:36px}}
 </style></head><body><main>
 <div class="stage"><div id="board" aria-label="Игровое поле, шесть кубиков в ширину"></div></div>
-<section class="hud" aria-label="Управление игрой"><div class="statusline"><div id="status" aria-live="polite">Открой 5 магических артефактов</div><span class="version">v0.6.0</span></div>
+<section class="hud" aria-label="Управление игрой"><div class="statusline"><div id="status" aria-live="polite">Открой 5 магических артефактов</div><span class="version">v0.6.1</span></div>
 <div class="scores"><div class="stat"><span>Добыто</span><strong id="score">0</strong></div><button class="collectionButton" id="collection" aria-label="Коллекция артефактов"><span>Коллекция</span><strong id="goldCount">0 / 5</strong></button><div class="actions"><button id="help" aria-label="Как играть">?</button><button id="restart" aria-label="Новая игра">↻</button></div></div></section>
 </main><dialog id="rules"><h2>Артефакты</h2><p>Одноцветная область со значением выше 24 удаляется. Гармоничные сочетания добывают магические артефакты.</p><p class="gesturehint">Тап — переворот. Удерживай и наклоняй, чтобы заглянуть на грани. Свайп — перекат.</p><button id="close">Играть</button></dialog>
 <dialog id="catalog"><h2>Коллекция <span id="catalogCounter"></span></h2><div id="catalogGrid"></div><p id="catalogRecord" class="gesturehint"></p><button id="catalogClose">Продолжить</button></dialog>
-<dialog id="result"><h2 id="resultTitle">Вы собрали артефакты!</h2><p id="resultDetails"></p><div class="resultActions"><button id="resultCatalog">Коллекция</button><button id="playAgain">Играть ещё</button></div></dialog>
+<dialog id="artifactCard"><div class="artifactHeading"><div id="artifactIcon" class="catalogIcon"></div><div><div id="artifactNumber" class="gesturehint"></div><h2 id="artifactName"></h2></div></div><div id="artifactPattern" class="artifactPattern"></div><p id="artifactRule"></p><p id="artifactProperty" class="gesturehint"></p><button id="artifactClose">Продолжить</button></dialog><dialog id="result"><h2 id="resultTitle">Вы собрали артефакты!</h2><p id="resultDetails"></p><div class="resultActions"><button id="resultCatalog">Коллекция</button><button id="playAgain">Играть ещё</button></div></dialog>
 <script>(()=>{'use strict';
 const W=6;let H=10,N=W*H,serial=0;
 const regular=t=>t&&t.c<3;
@@ -69,8 +80,8 @@ function groups(b,valid){let seen=new Set(),out=[];for(let i=0;i<N;i++){if(seen.
 function normal(b){return groups(b,regular).filter(g=>g.reduce((s,i)=>s+num(b[i]),0)>24);}
 const RECIPES=[
  {c:3,name:'Золотой',icon:'●',rule:'Три и более одинаковых значения одного цвета в линии (кроме шестёрок).'},
- {c:4,name:'Хрустальный',icon:'◇',rule:'Соединённая область одного цвета, содержащая 1, 3 и 5.'},
- {c:5,name:'Изумрудный',icon:'⬡',rule:'Соединённая область из четырёх и более чётных кубиков одного цвета.'},
+ {c:4,name:'Хрустальный',icon:'◇',rule:'Три кубика одного цвета со значениями 1, 3 и 5 в одной линии, в любом порядке.'},
+ {c:5,name:'Изумрудный',icon:'⬡',rule:'Четыре чётных кубика одного цвета в квадрате 2 × 2.'},
  {c:6,name:'Радужный',icon:'✧',rule:'Линия одного цвета от 1 до 6 (в любом из двух направлений).'},
  {c:7,name:'Дьявольский',icon:'⁙',rule:'Три и более шестёрки одного цвета в линии. Не движется и не падает.'}
 ];
@@ -82,15 +93,16 @@ function specials(b){
   for(let i=0;i<line.length;){let a=b[line[i]],n=num(a),j=i+1;if(!n){i++;continue;}while(j<line.length&&num(b[line[j]])===n&&b[line[j]].c===a.c)j++;if(j-i>=3)(n===6?devils:golds).push({c:n===6?7:3,g:line.slice(i,j),n});i=j;}
   for(let i=0;i+6<=line.length;i++){let g=line.slice(i,i+6),a=b[g[0]],n=num(a);if((n===1||n===6)&&g.every((k,j)=>regular(b[k])&&b[k].c===a.c&&num(b[k])===(n===1?j+1:6-j)))rainbows.push({c:6,g,n:0});}
  }
- for(let g of groups(b,odd)){let vals=new Set(g.map(i=>num(b[i])));if(vals.has(1)&&vals.has(3)&&vals.has(5))crystals.push({c:4,g,n:0});}
- for(let g of groups(b,even))if(g.length>=4)emeralds.push({c:5,g,n:0});
+ for(let line of lines)for(let i=0;i+3<=line.length;i++){let g=line.slice(i,i+3),a=b[g[0]],vals=new Set(g.map(k=>num(b[k])));if(regular(a)&&g.every(k=>regular(b[k])&&b[k].c===a.c)&&vals.has(1)&&vals.has(3)&&vals.has(5))crystals.push({c:4,g,n:0});}
+ for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){let i=y*W+x,g=[i,i+1,i+W,i+W+1],a=b[i];if(even(a)&&g.every(k=>even(b[k])&&b[k].c===a.c))emeralds.push({c:5,g,n:0});}
  return [...devils,...rainbows,...golds,...crystals,...emeralds];
 }
 function stable(){let b=Array(N).fill(null);for(let i=0;i<N;i++){do{b[i]=tile();}while(normal(b).some(g=>g.includes(i))||specials(b).some(g=>g.g.includes(i)));}return b;}
-function scan(b,changed=[]){let hit=new Set(normal(b).flat()),keep=new Map(),used=new Set();
- for(let p of specials(b)){if(!p.g.some(i=>changed.includes(i))||p.g.some(i=>used.has(i)))continue;let target=changed.find(i=>p.g.includes(i));p.g.forEach(i=>{used.add(i);hit.add(i);});keep.set(target,prize(p.c,p.n));}
- for(let [i,p] of keep){if(anchor(p))continue;for(let k=i+W;k<N;k+=W){if(trophy(b[k])||keep.has(k))break;hit.add(k);}}
- return {hit,keep};
+function scan(b,changed=[]){let hit=new Set(normal(b).flat()),keep=new Map(),used=new Set(),recipes=new Map(),paths=new Map();
+ for(let p of specials(b)){if(!p.g.some(i=>changed.includes(i))||p.g.some(i=>used.has(i)))continue;let target=changed.find(i=>p.g.includes(i));p.g.forEach(i=>{used.add(i);hit.add(i);});
+ let x=Math.min(...p.g.map(i=>i%W)),y=Math.min(...p.g.map(i=>Math.floor(i/W))),t=prize(p.c,p.n);t.recipe=p.g.map(i=>({x:i%W-x,y:Math.floor(i/W)-y,n:num(b[i]),c:b[i].c}));keep.set(target,t);recipes.set(target,p.g);}
+ for(let [i,p] of keep){if(anchor(p))continue;for(let k=i+W;k<N;k+=W){if(trophy(b[k])||keep.has(k))break;hit.add(k);if(!used.has(k))paths.set(k,{source:i,dist:(k-i)/W});}}
+ return {hit,keep,recipes,paths};
 }
 function fall(b,hit,keep,wave){
  let next=Array(N).fill(null),orig=new Map(),empty=[];
@@ -149,15 +161,36 @@ function showCatalog(){let grid=document.querySelector('#catalogGrid');grid.repl
 function artifactWord(n){let a=n%100,b=n%10;return a>=11&&a<=14?'артефактов':b===1?'артефакт':b>=2&&b<=4?'артефакта':'артефактов';}
 function endGame(){if(won)return;won=true;busy=false;best=Math.max(best,score);saveProgress();document.body.classList.add('win');say('Артефакт достиг верха · добыто '+score,true);document.querySelector('#resultTitle').textContent='Вы собрали '+score+' '+artifactWord(score)+'!';document.querySelector('#resultDetails').textContent=(newThisRound.size?'Новые открытия: '+[...newThisRound].map(c=>entry(c).name).join(', ')+' · ':'')+'Личный рекорд: '+best;result.showModal();}
 function reset(){token++;busy=false;pointer=null;score=0;won=false;newThisRound.clear();document.body.classList.remove('win');if(result.open)result.close();b=stable();render();say('Открой '+RECIPES.length+' магических артефактов');}
+const GLOW={3:'#edc278',4:'#b9eff4',5:'#8eebbc',6:'#eac3ff',7:'#b75c62'};
+const artifactCard=document.querySelector('#artifactCard');
+function showArtifact(t){let r=entry(t.c),icon=document.querySelector('#artifactIcon');icon.className='catalogIcon c'+t.c;icon.textContent=r.icon;document.querySelector('#artifactNumber').textContent='Артефакт №'+String(t.c-2).padStart(2,'0')+' / '+RECIPES.length;document.querySelector('#artifactName').textContent=r.name;document.querySelector('#artifactRule').textContent=r.rule;document.querySelector('#artifactProperty').textContent=anchor(t)?'Неподвижный кубик. Не падает и препятствует падению других артефактов.':'Тяжёлый кубик. Уничтожает обычные кубики под собой и падает до нижнего ряда или ближайшего артефакта.';
+ let grid=document.querySelector('#artifactPattern');grid.replaceChildren();let cells=t.recipe||[];if(cells.length){let maxX=Math.max(...cells.map(c=>c.x)),maxY=Math.max(...cells.map(c=>c.y));grid.style.gridTemplateColumns='repeat('+(maxX+1)+',auto)';grid.style.gridTemplateRows='repeat('+(maxY+1)+',auto)';for(let q of cells){let e=document.createElement('div');e.className='miniDie c'+q.c;e.style.gridColumn=q.x+1;e.style.gridRow=q.y+1;e.setAttribute('aria-label',String(q.n));for(let k of faces[q.n]||[]){let dot=document.createElement('i');dot.className='pip';dot.style.left=pts[k][0]+'%';dot.style.top=pts[k][1]+'%';e.append(dot);}grid.append(e);}}artifactCard.showModal();
+}
+function outline(g,t){let xs=g.map(i=>i%W),ys=g.map(i=>Math.floor(i/W)),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),o=document.createElement('div');o.className='recipeOutline';o.style.left='calc('+minX*100/W+'% + 2px)';o.style.top='calc('+minY*100/H+'% + 2px)';o.style.width='calc('+(maxX-minX+1)*100/W+'% - 4px)';o.style.height='calc('+(maxY-minY+1)*100/H+'% - 4px)';o.style.setProperty('--glow',GLOW[t.c]);board.append(o);for(let i of g){let e=els.get(i);if(e){e.classList.add('recipeSource');e.style.setProperty('--recipe-glow',GLOW[t.c]);}}return o;}
+function popCell(i,speed,delay=0){let el=els.get(i);if(!el)return;el.classList.add('hit');el.firstChild.style.animationDuration=speed+'ms';el.firstChild.style.animationDelay=delay+'ms';}
+function registerPrizes(m){for(let t of m.keep.values()){score++;if(!discovered.has(t.c)){newThisRound.add(t.c);discovered.add(t.c);}}best=Math.max(best,score);saveProgress();scoreEl.textContent=score;goldEl.textContent=discovered.size+' / '+RECIPES.length;}
+async function animateCreation(m,wave,my){
+ let outlines=[],ingredients=new Set();for(let [i,g] of m.recipes){outlines.push(outline(g,m.keep.get(i)));g.forEach(k=>ingredients.add(k));}
+ await wait(440);if(my!==token)return null;outlines.forEach(o=>o.remove());
+ for(let [i,g] of m.recipes){for(let k of g){let el=els.get(k);if(!el)continue;let dx=i%W-k%W,dy=Math.floor(i/W)-Math.floor(k/W);el.style.zIndex='25';el.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+dx*100+'%,'+dy*100+'%) scale(.16)',opacity:0}],{duration:260,easing:'cubic-bezier(.55,.02,.8,.5)',fill:'forwards'});}}
+ for(let k of m.hit)if(!ingredients.has(k)&&!m.paths.has(k))popCell(k,220);
+ await wait(265);if(my!==token)return null;registerPrizes(m);
+ let data=fall(b,m.hit,m.keep,wave),moves=[];
+ for(let [i,t] of m.keep){let old=els.get(i),el=node(t,i);el.classList.add('forging');el.style.setProperty('--recipe-glow',GLOW[t.c]);old.replaceWith(el);els.set(i,el);el.firstChild.animate([{transform:'translateZ(var(--depth-back)) scale(.22)',opacity:0,filter:'brightness(1.7)'},{transform:'translateZ(var(--depth-back)) scale(1.08)',opacity:1,offset:.7},{transform:'translateZ(var(--depth-back)) scale(1)',opacity:1}],{duration:210,easing:'ease-out'});let dest=data.next.findIndex(q=>q.id===t.id);moves.push({i,t,el,dist:Math.floor(dest/W)-Math.floor(i/W)});}
+ await wait(215);if(my!==token)return null;let max=Math.max(0,...moves.map(m=>m.dist)),duration=max?Math.min(680,300+40*max):0;
+ if(max){for(let move of moves){if(move.dist<=0)continue;move.el.animate([{transform:'translateY(0)'},{transform:'translateY('+move.dist*100+'%)'}],{duration,easing:'cubic-bezier(.48,.03,.83,.55)',fill:'forwards'});}
+ for(let [k,path] of m.paths){let move=moves.find(q=>q.i===path.source);if(!move||move.dist<=0){popCell(k,160);continue;}let delay=Math.round(duration*Math.sqrt(Math.min(1,path.dist/move.dist))*.83);popCell(k,160,delay);}
+ await wait(duration+100);if(my!==token)return null;
+ }else{for(let k of m.paths.keys())popCell(k,120);}
+ for(let t of m.keep.values())data.orig.delete(t.id);
+ return data;
+}
 async function resolve(my,changed){let wave=0,total=0,earned=[];
- while(my===token){let m=scan(b,wave===0?changed:[]);if(!m.hit.size)break;wave++;let count=m.hit.size-m.keep.size;total+=count;
- let labels=[];if(m.keep.size)labels.push([...m.keep.values()].map(t=>entry(t.c).name).join(' + '));if(count)labels.push('Убрано '+count);say((wave>1?'Каскад ×'+wave+' · ':'')+labels.join(' · '),m.keep.size>0);
- let speed=wave>5?110:240;for(let i of m.hit){let el=els.get(i);if(el){el.classList.add('hit');if(m.keep.has(i))el.classList.add('goldmake');el.firstChild.style.animationDuration=speed+'ms';}}
- await wait(speed);if(my!==token)return;
- for(let t of m.keep.values()){score++;earned.push(t.c);if(!discovered.has(t.c)){newThisRound.add(t.c);discovered.add(t.c);}}
- if(m.keep.size){best=Math.max(best,score);saveProgress();}
- let data=fall(b,m.hit,m.keep,wave);b=data.next;render(data.orig,m.keep.size?430:speed);await wait(m.keep.size?430:speed);if(my!==token)return;
- if(reachedTop(b)){endGame();return;}
+ while(my===token){let m=scan(b,wave===0?changed:[]);if(!m.hit.size)break;wave++;let count=m.hit.size-m.keep.size;total+=count;let labels=[];
+ if(m.keep.size){for(let t of m.keep.values())earned.push(t.c);labels.push([...m.keep.values()].map(t=>entry(t.c).name).join(' + '));}if(count)labels.push('Убрано '+count);say((wave>1?'Каскад ×'+wave+' · ':'')+labels.join(' · '),m.keep.size>0);
+ let speed=wave>5?110:240,data;
+ if(m.keep.size){data=await animateCreation(m,wave,my);if(my!==token||!data)return;}else{for(let i of m.hit)popCell(i,speed);await wait(speed);if(my!==token)return;data=fall(b,m.hit,m.keep,wave);}
+ b=data.next;render(data.orig,speed);await wait(speed);if(my!==token)return;if(reachedTop(b)){endGame();return;}
  }
  if(my!==token)return;if(wave)say([earned.length?'Добыто: '+earned.map(c=>entry(c).name).join(', '):'',wave>1?'Каскад ×'+wave:'','Убрано '+total].filter(Boolean).join(' · '),earned.length>0);else say('Ход сделан');busy=false;
 }
@@ -193,15 +226,15 @@ function finishMotion(p,end,my,sx=p.vx,sy=p.vy,target=-1){
  if(start<.02)a0=a1,delta=0;
  return new Promise(done=>{function frame(now){if(my!==token){done();return;}let f=cap((now-beg)/duration,0,1),ease=smooth(f),a=a0+delta*smooth(cap(f*1.65,0,1)),q=start+(end-start)*ease,back=target>=0?smooth(cap((f-.22)/.78,0,1)):0;paint(p,Math.cos(a),Math.sin(a),q,back,target);if(f<1)requestAnimationFrame(frame);else {if(end===1&&target>=0)paint(p,sx,sy,1,1,target);done();}}requestAnimationFrame(frame);});
 }
-board.addEventListener('pointerdown',e=>{if(busy||won||pointer||!e.isPrimary||e.button!==0)return;let i=indexAt(e);if(i<0)return;e.preventDefault();if(trophy(b[i])){say('Трофей — неподвижный',true);return;}pointer={id:e.pointerId,i,x:e.clientX,y:e.clientY,start:performance.now(),max:0,vx:1,vy:0,progress:0,neighbors:around(i)};board.setPointerCapture(e.pointerId);els.get(i).classList.add('manipulating');for(let n of pointer.neighbors)els.get(n.i).classList.add('sink');});
-board.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;e.preventDefault();preview(pointer,e);});
-board.addEventListener('pointercancel',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;busy=true;let my=token;await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}});
-board.addEventListener('pointerup',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;let i=p.i,el=els.get(i),dx=e.clientX-p.x,dy=e.clientY-p.y,my=token,elapsed=performance.now()-p.start,long=elapsed>280,threshold=edge()*(long?.64:.34),dist=Math.max(Math.abs(dx),Math.abs(dy));busy=true;
+board.addEventListener('pointerdown',e=>{if(busy||won||pointer||!e.isPrimary||e.button!==0)return;let i=indexAt(e);if(i<0)return;e.preventDefault();if(trophy(b[i])){pointer={id:e.pointerId,i,x:e.clientX,y:e.clientY,artifact:true};board.setPointerCapture(e.pointerId);return;}pointer={id:e.pointerId,i,x:e.clientX,y:e.clientY,start:performance.now(),max:0,vx:1,vy:0,progress:0,neighbors:around(i)};board.setPointerCapture(e.pointerId);els.get(i).classList.add('manipulating');for(let n of pointer.neighbors)els.get(n.i).classList.add('sink');});
+board.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId||pointer.artifact)return;e.preventDefault();preview(pointer,e);});
+board.addEventListener('pointercancel',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;if(p.artifact)return;busy=true;let my=token;await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}});
+board.addEventListener('pointerup',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;if(p.artifact){if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<edge()*.18)showArtifact(b[p.i]);return;}let i=p.i,el=els.get(i),dx=e.clientX-p.x,dy=e.clientY-p.y,my=token,elapsed=performance.now()-p.start,long=elapsed>280,threshold=edge()*(long?.64:.34),dist=Math.max(Math.abs(dx),Math.abs(dy));busy=true;
  if(dist>=threshold){let [sx,sy]=direction(dx,dy),j=destination(i,sx,sy);if(j<0){say('Здесь нельзя перекатить кубик');await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}return;}
  await finishMotion(p,1,my,sx,sy,j);if(my!==token)return;moved(b,i,j);render();await resolve(my,[j,i]);return;
  }
  if(!long&&p.max<edge()*.13&&dist<edge()*.13&&b[i].o){clearMotion(p);el.classList.add('manipulating');let ms=320;el.firstChild.animate([{transform:pose()},{transform:pose(0,180)}],{duration:ms,easing:'cubic-bezier(.22,.67,.3,1)',fill:'forwards'});await wait(ms);if(my!==token)return;b[i]={...b[i],o:rotate(rotate(b[i].o,1,0),1,0)};render();await resolve(my,[i]);return;}
  await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;if(!b[i].o)say('Кубик без значения');else if(p.max>edge()*.12)say('Грани просмотрены · без хода');}
 });
-document.querySelector('#restart').onclick=reset;document.querySelector('#collection').onclick=showCatalog;document.querySelector('#catalogClose').onclick=()=>catalog.close();document.querySelector('#playAgain').onclick=reset;document.querySelector('#resultCatalog').onclick=()=>{returnToResult=true;result.close();showCatalog();};document.querySelector('#help').onclick=()=>dlg.showModal();document.querySelector('#close').onclick=()=>dlg.close();resize();reset();
+document.querySelector('#restart').onclick=reset;document.querySelector('#artifactClose').onclick=()=>artifactCard.close();document.querySelector('#collection').onclick=showCatalog;document.querySelector('#catalogClose').onclick=()=>catalog.close();document.querySelector('#playAgain').onclick=reset;document.querySelector('#resultCatalog').onclick=()=>{returnToResult=true;result.close();showCatalog();};document.querySelector('#help').onclick=()=>dlg.showModal();document.querySelector('#close').onclick=()=>dlg.close();resize();reset();
 })();</script></body></html>
