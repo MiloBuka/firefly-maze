@@ -5,10 +5,10 @@
 .cell{position:absolute;width:12.5%;height:8.333333%;padding:2px;touch-action:none;will-change:transform}.face{width:100%;height:100%;border-radius:19%;position:relative;overflow:hidden;border:1px solid #ffffff1b;box-shadow:inset 0 1px 0 #ffffff36,inset 0 -3px 0 #00000023,0 2px 2px #00000026;background:linear-gradient(145deg,#568f79,#36705d);color:#cde0c8;display:grid;place-items:center}.c1{background:linear-gradient(145deg,#557e8a,#375b6a);color:#d5e2e3}.c2{background:linear-gradient(145deg,#a35f56,#743b3b);color:#f5d7c6}.c3{background:linear-gradient(145deg,#f7dc94,#ad782e 90%);color:#6d481b;border-color:#ffebac;box-shadow:inset 0 1px 0 #fff4cf,0 0 7px #e6b66155,inset 0 -3px 0 #7c4c2144}.pip{position:absolute;width:13.6%;height:13.6%;border-radius:50%;background:currentColor;transform:translate(-50%,-50%);box-shadow:0 1px 1px #0004}.symbol{font-size:clamp(13px,4vw,24px);line-height:1;opacity:.63;font-weight:400}.noise .face{filter:saturate(.87)}.active{z-index:5}.active .face{outline:2px solid #e3e7c8;outline-offset:-2px;filter:brightness(1.22)}.hit{z-index:2}.hit .face{animation:pop .25s ease-in both}.hit.goldmake .face{animation:forge .25s ease both}@keyframes pop{0%{filter:brightness(1)}35%{filter:brightness(1.9);transform:scale(1.04)}100%{opacity:0;transform:scale(.25);filter:brightness(1.6)}}@keyframes forge{0%{filter:brightness(1)}100%{filter:brightness(2);background:#f4d28b;transform:scale(.82)}}
 #status{text-align:center;min-height:20px;font-size:13px;line-height:20px;color:#bbcec1;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#status.reward{color:#f5ce80}footer{text-align:center;color:#829b8f;font-size:11px;flex:none;letter-spacing:.2px}dialog{max-width:min(92vw,400px);padding:22px;background:#1c302c;color:#e3e9df;border:1px solid #648579;border-radius:19px;box-shadow:0 24px 80px #0009}dialog::backdrop{background:#0009}dialog h2{margin:0 0 12px;font-weight:500}dialog p{margin:9px 0;line-height:1.5;font-size:14px}dialog button{width:100%;margin-top:12px} @media(max-height:640px){main{gap:4px;padding-top:max(5px,env(safe-area-inset-top));padding-bottom:max(5px,env(safe-area-inset-bottom))}.scores{padding:0}.stat strong{font-size:21px}.cell{padding:1.5px}footer{display:none}}
 </style></head><body><main>
-<header><div><h1>DICE / 7</h1><div class="version">v0.1.0</div></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></header>
+<header><div><h1>DICE / 7</h1><div class="version">v0.2.0</div></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></header>
 <div class="scores"><div class="stat"><span>Баллы</span><strong id="score">0</strong></div><div class="stat"><span>Золото на поле</span><strong id="goldCount">0</strong></div></div>
 <div class="stage"><div id="board" aria-label="Игровое поле, 8 на 12"></div></div><div id="status" aria-live="polite">Переворачивай или меняй местами</div><footer>Тап — обратная грань · свайп — обмен</footer>
-</main><dialog id="rules"><h2>Правила</h2><p>Тап переворачивает кубик на противоположную грань: 1 ↔ 6, 2 ↔ 5, 3 ↔ 4. Свайп меняет два соседних кубика местами.</p><p>В горизонтальной или вертикальной линии исчезают <b>3+ одного цвета</b> или <b>3+ с одинаковым числом</b>. Два соседних кубика одного цвета с суммой 7 тоже исчезают.</p><p>Сердечки, звёзды и пустые кубики участвуют только в цветовых комбинациях.</p><p>Три и более совпадения одновременно по цвету и числу создают золотой кубик. Третья волна каскада тоже может создать золото.</p><p>Три золотых в линии взрывают соседние клетки. Золотые не исчезают в обычных комбинациях.</p><button id="close">Играть</button></dialog>
+</main><dialog id="rules"><h2>Правила</h2><p>Тап переворачивает кубик на противоположную грань: 1 ↔ 6, 2 ↔ 5, 3 ↔ 4. Свайп меняет два соседних кубика местами.</p><p>Исчезают <b>7+ кубиков одного цвета</b>, соединённых сторонами в область любой формы (не по диагонали). В горизонтальной или вертикальной линии исчезают <b>3+ с одинаковым числом</b>. Два соседних кубика одного цвета с суммой 7 тоже исчезают.</p><p>Сердечки, звёзды и пустые кубики участвуют только в цветовых комбинациях.</p><p>Три и более совпадения одновременно по цвету и числу создают золотой кубик. Третья волна каскада тоже может создать золото.</p><p>Три золотых в линии взрывают соседние клетки. Золотые не исчезают в обычных комбинациях.</p><button id="close">Играть</button></dialog>
 <script>
 (()=>{'use strict';
 const W=8,H=12,N=W*H;
@@ -28,8 +28,20 @@ function scan(b){
    if(j-i>=min){let a=line.slice(i,j);if(kind==='dual')dual.push(a);else if(kind==='gold')blasts.push(a);else{a.forEach(x=>remove.add(x));reasons.add(kind);}}i=j;
   }
  }
+ // Same-color orthogonal connected components (no diagonals).
+ const seen=new Set();
+ for(let i=0;i<N;i++){
+  if(seen.has(i)||!regular(b[i]))continue;
+  const color=b[i].c,group=[i];seen.add(i);
+  for(let j=0;j<group.length;j++){
+   const p=group[j],x=p%W,y=Math.floor(p/W);
+   const adj=[];if(x>0)adj.push(p-1);if(x<W-1)adj.push(p+1);if(y>0)adj.push(p-W);if(y<H-1)adj.push(p+W);
+   for(const q of adj)if(!seen.has(q)&&regular(b[q])&&b[q].c===color){seen.add(q);group.push(q);}
+  }
+  if(group.length>=7){group.forEach(q=>remove.add(q));reasons.add('color');}
+ }
  for(const line of lines){
-  runs(line,t=>regular(t)?t.c:null,3,'color');
+
   runs(line,t=>numbered(t)?t.n:null,3,'number');
   runs(line,t=>numbered(t)?t.c*6+t.n:null,3,'dual');
   runs(line,t=>t&&t.c===3?3:null,3,'gold');
