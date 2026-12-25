@@ -23,13 +23,25 @@
 @keyframes burstSolid{0%{transform:translateZ(var(--depth-back)) scale(1);filter:brightness(1)}35%{transform:translateZ(var(--depth-back)) scale(1.05);filter:brightness(1.8)}100%{transform:translateZ(var(--depth-back)) scale(.15);opacity:0}}
 @keyframes forgeSolid{0%{transform:translateZ(var(--depth-back)) scale(1)}100%{transform:translateZ(var(--depth-back)) scale(.82);filter:brightness(2)}}
 @media(max-height:640px){.solid{inset:1.5px}.cell{padding:1.5px}}
-.cell.manipulating,.cell.sink{transition:none}.cell.shifted{z-index:auto}</style></head><body><main>
-<header><div><h1>DICE / ROLL</h1><div class="version">v0.4.2</div></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></header>
-<div class="scores"><div class="stat"><span>Баллы</span><strong id="score">0</strong></div><div class="stat"><span>Трофеи внизу</span><strong id="goldCount">0 / 6</strong></div></div>
-<div class="stage"><div id="board" aria-label="Игровое поле, 6 на 10"></div></div><div id="status" aria-live="polite">Собери трофеи в нижнем ряду</div><footer>Тап — переворот · удержание — просмотр · свайп — перекат</footer>
+.cell.manipulating,.cell.sink{transition:none}.cell.shifted{z-index:auto}
+/* Full-bleed, bottom-anchored field. The top is a viewport crop, not an extra hidden playable row. */
+main{width:100%;max-width:none;margin:0;padding:0;gap:0;height:100vh;height:100dvh;overflow:hidden}
+.stage{position:relative;width:100%;flex:1;min-height:0;overflow:hidden;display:block;isolation:isolate}
+#board{position:absolute;left:0;bottom:0;max-width:none;border-radius:0;aspect-ratio:auto;box-shadow:none;overflow:hidden;background:transparent}
+.hud{--extra:0px;flex:none;padding:calc(6px + var(--extra)) max(13px,env(safe-area-inset-right)) max(10px,calc(env(safe-area-inset-bottom) + 7px)) max(13px,env(safe-area-inset-left));background:#102321;border-top:1px solid #72948030;display:flex;flex-direction:column;gap:5px;min-width:0}
+.statusline{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0}
+#status{text-align:left;flex:1;min-width:0;min-height:18px;font-size:12px;line-height:18px}
+.version{flex:none;margin:0;font-size:10px;white-space:nowrap}
+.scores{padding:0;gap:10px;align-items:center;justify-content:space-between}
+.stat{gap:1px;min-width:0}.stat span{font-size:9px;letter-spacing:1.1px}.stat strong{font-size:24px}.treasure{text-align:center;color:#efcb82}.actions{gap:6px}.actions button{min-width:36px;height:36px;padding:0 8px;font-size:19px;display:grid;place-items:center}.actions button:first-child{font-size:16px}
+@media(min-width:700px){.hud{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}.stat span{font-size:11px}.stat strong{font-size:28px}.actions button{width:43px;height:39px}.statusline #status{font-size:14px}}
+</style></head><body><main>
+<div class="stage"><div id="board" aria-label="Игровое поле, шесть кубиков в ширину"></div></div>
+<section class="hud" aria-label="Управление игрой"><div class="statusline"><div id="status" aria-live="polite">Собери трофеи в нижнем ряду</div><span class="version">v0.5.0</span></div>
+<div class="scores"><div class="stat"><span>Баллы</span><strong id="score">0</strong></div><div class="stat treasure"><span>Трофеи внизу</span><strong id="goldCount">0 / 6</strong></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></div></section>
 </main><dialog id="rules"><h2>Правила</h2><p>Тап переворачивает кубик на противоположную грань. Зажми кубик и чуть потяни в любую сторону, чтобы увидеть соседнюю грань; отпусти, не дотягивая до соседней клетки, чтобы вернуть его обратно. Удерживая кубик, веди пальцем по кругу, чтобы свободно наклонять его. Соседние кубики уступают его граням и углам. Отпусти после небольшого наклона, чтобы вернуться, или сделай полный свайп, чтобы завершить перекат.</p><p>Одноцветная область с суммой от <b>24</b> исчезает. Кубики с символами тоже входят в область, но дают 0.</p><p>Три кубика <b>одного цвета и с одинаковым числом</b> в линии создают золото.</p><p>Область от <b>7 нечётных кубиков одного цвета</b> создаёт хрусталь.</p><p>Трофеи появляются только после твоего хода. Они пробивают все обычные кубики под собой и падают вниз, останавливаясь на других трофеях. Их нельзя перемещать. Заполни весь нижний ряд!</p><button id="close">Играть</button></dialog>
 <script>(()=>{'use strict';
-const W=6,H=10,N=W*H;let serial=0;
+const W=6;let H=10,N=W*H,serial=0;
 const regular=t=>t&&t.c<3;
 const num=t=>regular(t)&&t.o?t.o[0]:0;
 const trophy=t=>t&&t.c>=3;
@@ -68,10 +80,31 @@ const pts=[[50,50],[27,27],[73,73],[73,27],[27,73],[27,50],[73,50]];
 const faces={1:[0],2:[1,2],3:[1,0,2],4:[1,2,3,4],5:[1,2,3,4,0],6:[1,2,3,4,5,6]};
 const colors=['зелёный','синий','красный','золотой','хрустальный'];
 let b=[],score=0,token=0,busy=false,pointer=null,els=new Map(),won=false;
-function resize(){let r=stage.getBoundingClientRect(),w=Math.floor(Math.min(r.width,r.height*W/H,540));if(w>0){board.style.width=w+'px';board.style.height=w*H/W+'px';let edge=w/W-(innerHeight<=640?3:5);board.style.setProperty('--half',edge/2+'px');board.style.setProperty('--depth-back',-edge/2+'px');board.style.setProperty('--perspective',edge*4.8+'px');}}
+let extraHud=0;
+const hud=document.querySelector('.hud');
+function reflowRows(rows){
+ if(rows===H)return false;
+ let oldH=H,old=b;H=rows;N=W*H;
+ if(!old.length)return false;
+ token++;busy=false;pointer=null;
+ let next=Array(N).fill(null),keep=Math.min(oldH,H);
+ for(let r=0;r<keep;r++)for(let c=0;c<W;c++)next[(H-keep+r)*W+c]=old[(oldH-keep+r)*W+c];
+ for(let i=0;i<N;i++)if(!next[i]){do{next[i]=tile();}while(normal(next).some(g=>g.includes(i))||specials(next).some(g=>g.g.includes(i))); }
+ b=next;return true;
+}
+function resize(){
+ let r=stage.getBoundingClientRect(),w=r.width;if(w<=0||r.height<=0)return;
+ let cell=w/W,available=r.height+extraHud,q=available/cell,full=Math.floor(q+1e-7),frac=q-full;
+ // Avoid a tiny, impossible-to-read sliver at the top: absorb it into the HUD.
+ let nextExtra=frac>0&&frac<.35?frac*cell:0,rows=Math.max(1,frac>0&&frac<.35?full:Math.ceil(q-1e-7));
+ if(Math.abs(nextExtra-extraHud)>.2){extraHud=nextExtra;hud.style.setProperty('--extra',extraHud+'px');}
+ let changed=reflowRows(rows);board.style.width=w+'px';board.style.height=cell*H+'px';
+ let faceEdge=cell-(innerHeight<=640?3:5);board.style.setProperty('--half',faceEdge/2+'px');board.style.setProperty('--depth-back',-faceEdge/2+'px');board.style.setProperty('--perspective',faceEdge*4.8+'px');
+ board.setAttribute('aria-label','Игровое поле, 6 на '+H);if(changed){render();if(!won&&normal(b).length){busy=true;void resolve(token,[]);}}
+}
 new ResizeObserver(resize).observe(stage);
 function makeFace(t,n,s,cls,pose){let face=document.createElement('div');face.className='face c'+t.c+' '+cls;face.style.setProperty('--face-pose',pose+' translateZ(var(--half))');if(n){for(let p of faces[n]){let e=document.createElement('i');e.className='pip';e.style.left=pts[p][0]+'%';e.style.top=pts[p][1]+'%';face.append(e);}}else{let e=document.createElement('span');e.className=t.c===4?'crystal-mark':'symbol';e.textContent=s;face.append(e);}return face;}
-function node(t,i){let el=document.createElement('div'),n=num(t)||(t.c===3?t.n:0);el.className='cell'+(!n&&!trophy(t)?' noise':'')+(trophy(t)?' locked':'');el.dataset.index=i;el.style.left=(i%W)*100/W+'%';el.style.top=Math.floor(i/W)*100/H+'%';el.setAttribute('aria-label',colors[t.c]+' '+(n||t.s||'пустой'));let solid=document.createElement('div');solid.className='solid';let o=t.o||[n||0,0,0],opp=x=>x?7-x:0;
+function node(t,i){let el=document.createElement('div'),n=num(t)||(t.c===3?t.n:0);el.className='cell'+(!n&&!trophy(t)?' noise':'')+(trophy(t)?' locked':'');el.dataset.index=i;el.style.left=(i%W)*100/W+'%';el.style.top=Math.floor(i/W)*100/H+'%';el.style.height=100/H+'%';el.setAttribute('aria-label',colors[t.c]+' '+(n||t.s||'пустой'));let solid=document.createElement('div');solid.className='solid';let o=t.o||[n||0,0,0],opp=x=>x?7-x:0;
  let sides=[[o[0],'front','rotateY(0deg)'],[o[1],'top','rotateX(90deg)'],[o[2],'side','rotateY(90deg)'],[opp(o[2]),'side','rotateY(-90deg)'],[opp(o[1]),'side','rotateX(-90deg)'],[opp(o[0]),'side','rotateY(180deg)']];
  for(const [value,cls,pose] of sides)solid.append(makeFace(t,value,t.s,cls,pose));el.append(solid);return el;}
 function render(orig=null,ms=250){board.replaceChildren();els=new Map();let frag=document.createDocumentFragment();b.forEach((t,i)=>{if(!t)return;let el=node(t,i);els.set(i,el);frag.append(el);});board.append(frag);if(orig){for(let [i,el] of els){let d=orig.get(b[i].id);if(d){let dx=Array.isArray(d)?d[0]:0,dy=Array.isArray(d)?d[1]:d;el.animate([{transform:'translate('+dx*100+'%,'+dy*100+'%)'},{transform:'translate(0,0)'}],{duration:ms,easing:'cubic-bezier(.22,.65,.3,1)'});}}}scoreEl.textContent=score.toLocaleString('ru-RU');goldEl.textContent=bottom(b)+' / '+W;}
