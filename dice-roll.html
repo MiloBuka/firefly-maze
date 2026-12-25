@@ -24,10 +24,10 @@
 @keyframes forgeSolid{0%{transform:translateZ(var(--depth-back)) scale(1)}100%{transform:translateZ(var(--depth-back)) scale(.82);filter:brightness(2)}}
 @media(max-height:640px){.solid{inset:1.5px}.cell{padding:1.5px}}
 .cell.manipulating,.cell.sink{transition:none}.cell.shifted{z-index:auto}</style></head><body><main>
-<header><div><h1>DICE / ROLL</h1><div class="version">v0.4.1</div></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></header>
+<header><div><h1>DICE / ROLL</h1><div class="version">v0.4.2</div></div><div class="actions"><button id="help" aria-label="Правила">?</button><button id="restart" aria-label="Новая игра">↻</button></div></header>
 <div class="scores"><div class="stat"><span>Баллы</span><strong id="score">0</strong></div><div class="stat"><span>Трофеи внизу</span><strong id="goldCount">0 / 6</strong></div></div>
 <div class="stage"><div id="board" aria-label="Игровое поле, 6 на 10"></div></div><div id="status" aria-live="polite">Собери трофеи в нижнем ряду</div><footer>Тап — переворот · удержание — просмотр · свайп — перекат</footer>
-</main><dialog id="rules"><h2>Правила</h2><p>Тап переворачивает кубик на противоположную грань. Зажми кубик и чуть потяни в любую сторону, чтобы увидеть соседнюю грань; отпусти, не дотягивая до соседней клетки, чтобы вернуть его обратно. При наклоне только сосед по направлению движения ныряет вглубь. Продолжи движение и отпусти, чтобы завершить перекат; при небольшом наклоне оба кубика вернутся обратно.</p><p>Одноцветная область с суммой от <b>24</b> исчезает. Кубики с символами тоже входят в область, но дают 0.</p><p>Три кубика <b>одного цвета и с одинаковым числом</b> в линии создают золото.</p><p>Область от <b>7 нечётных кубиков одного цвета</b> создаёт хрусталь.</p><p>Трофеи появляются только после твоего хода. Они пробивают все обычные кубики под собой и падают вниз, останавливаясь на других трофеях. Их нельзя перемещать. Заполни весь нижний ряд!</p><button id="close">Играть</button></dialog>
+</main><dialog id="rules"><h2>Правила</h2><p>Тап переворачивает кубик на противоположную грань. Зажми кубик и чуть потяни в любую сторону, чтобы увидеть соседнюю грань; отпусти, не дотягивая до соседней клетки, чтобы вернуть его обратно. Удерживая кубик, веди пальцем по кругу, чтобы свободно наклонять его. Соседние кубики уступают его граням и углам. Отпусти после небольшого наклона, чтобы вернуться, или сделай полный свайп, чтобы завершить перекат.</p><p>Одноцветная область с суммой от <b>24</b> исчезает. Кубики с символами тоже входят в область, но дают 0.</p><p>Три кубика <b>одного цвета и с одинаковым числом</b> в линии создают золото.</p><p>Область от <b>7 нечётных кубиков одного цвета</b> создаёт хрусталь.</p><p>Трофеи появляются только после твоего хода. Они пробивают все обычные кубики под собой и падают вниз, останавливаясь на других трофеях. Их нельзя перемещать. Заполни весь нижний ряд!</p><button id="close">Играть</button></dialog>
 <script>(()=>{'use strict';
 const W=6,H=10,N=W*H;let serial=0;
 const regular=t=>t&&t.c<3;
@@ -93,42 +93,39 @@ const edge=()=>board.clientWidth/W;
 const cap=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=t=>t*t*(3-2*t);
 const pose=(rx=0,ry=0,depth=0)=>'translateZ(calc(var(--depth-back) - '+depth+'px)) rotateX('+rx+'deg) rotateY('+ry+'deg)';
+const tilt=(vx,vy,angle,depth=0)=>'translateZ(calc(var(--depth-back) - '+depth+'px)) rotate3d('+(-vy)+','+vx+',0,'+angle+'deg)';
 function direction(dx,dy){return Math.abs(dx)>=Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)];}
 function destination(i,sx,sy){let x=i%W+sx,y=Math.floor(i/W)+sy;if(x<0||x>=W||y<0||y>=H||(!sx&&!sy))return -1;let j=y*W+x;return trophy(b[j])?-1:j;}
-// One continuous path for both the reversible peek and committed swap.
-// At halfway, the selected die has rolled 45 degrees, and only its neighbor is deepest.
-function motionState(p){
- p=cap(p,0,1);
- return {angle:90*p,travel:p,sink:Math.sin(Math.PI*p),back:smooth(cap((p-.42)/.58,0,1))};
+function around(i){let x=i%W,y=Math.floor(i/W),out=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;let u=x+dx,v=y+dy;if(u>=0&&u<W&&v>=0&&v<H&&!trophy(b[v*W+u]))out.push({i:v*W+u,dx,dy,len:Math.hypot(dx,dy)});}return out;}
+function motionState(progress){let q=cap(progress,0,1);return {angle:90*q,travel:q,pressure:Math.sin(Math.PI*q)};}
+// Continuous direction, not a choice among four neighboring cells.
+function contact(vx,vy,dx,dy,len){let front=Math.max(0,(vx*dx+vy*dy)/len);return Math.pow(front,1.45);}
+function paint(p,vx,vy,progress,back=0,target=-1){
+ p.vx=vx;p.vy=vy;p.progress=cap(progress,0,1);
+ let m=motionState(p.progress),active=els.get(p.i),e=edge();if(!active)return;
+ let x=vx*m.travel,y=vy*m.travel;if(vx&&destination(p.i,Math.sign(vx),0)<0)x*=.10;if(vy&&destination(p.i,0,Math.sign(vy))<0)y*=.10;
+ active.style.transform='translate('+x*100+'%,'+y*100+'%)';active.firstChild.style.transform=tilt(vx||(!vy?1:0),vy,m.angle);
+ for(let n of p.neighbors){let el=els.get(n.i);if(!el)continue;let w=contact(vx,vy,n.dx,n.dy,n.len),push=e*m.pressure*w*(n.len>1?.18:.075),depth=e*m.pressure*w*(n.len>1?1.25:1.65),tx=n.dx/n.len*push,ty=n.dy/n.len*push;
+  if(n.i===target){tx=tx*(1-back)-n.dx*e*back;ty=ty*(1-back)-n.dy*e*back;depth=Math.max(depth,e*1.5*Math.sin(Math.PI*back));}
+  el.style.transform='translate('+tx+'px,'+ty+'px)';el.style.opacity=String(1-Math.min(.24,depth/e*.16));el.firstChild.style.transform=pose(0,0,depth);
+ }
 }
-function setTarget(p,sx,sy){
- if(p.sx===sx&&p.sy===sy)return;
- if(p.j>=0){let old=els.get(p.j);if(old){old.style.transform='';old.style.opacity='';old.firstChild.style.transform=pose();old.classList.remove('sink');}}
- p.sx=sx;p.sy=sy;p.j=destination(p.i,sx,sy);
- if(p.j>=0){let n=els.get(p.j);n.classList.add('sink');}
+function clearMotion(p){let a=els.get(p.i);if(a){a.style.transform='';a.firstChild.style.transform=pose();a.classList.remove('manipulating');}for(let n of p.neighbors){let el=els.get(n.i);if(el){el.style.transform='';el.style.opacity='';el.firstChild.style.transform=pose();el.classList.remove('sink');}}}
+function preview(p,e){let dx=e.clientX-p.x,dy=e.clientY-p.y,d=Math.hypot(dx,dy);p.max=Math.max(p.max,d);
+ if(d<3){paint(p,p.vx||1,p.vy,0);return;}
+ let vx=dx/d,vy=dy/d,amount=cap(d/(edge()*.91),0,.74);paint(p,vx,vy,amount);let t=b[p.i];if(t.o&&amount>.12){let a=[];if(Math.abs(vx)>.30)a.push((vx>0?'→':'←')+' '+rotate(t.o,Math.sign(vx),0)[0]);if(Math.abs(vy)>.30)a.push((vy>0?'↓':'↑')+' '+rotate(t.o,0,Math.sign(vy))[0]);say(a.join('   ·   '));}
 }
-function paint(p,t){
- p.progress=cap(t,0,1);let m=motionState(p.progress),active=els.get(p.i);if(!active)return;
- let valid=p.j>=0,angle=valid?m.angle:Math.min(55,m.angle),distance=valid?m.travel:0;
- active.style.transform='translate('+p.sx*distance*100+'%,'+p.sy*distance*100+'%)';
- active.firstChild.style.transform=pose(-p.sy*angle,p.sx*angle);
- if(valid){let n=els.get(p.j);if(!n)return;n.style.transform='translate('+(-p.sx*m.back*100)+'%,'+(-p.sy*m.back*100)+'%)';n.style.opacity=String(1-m.sink*.28);n.firstChild.style.transform=pose(0,0,edge()*1.58*m.sink);}
+function finishMotion(p,end,my,sx=p.vx,sy=p.vy,target=-1){
+ let start=p.progress,a0=Math.atan2(p.vy,p.vx||(!p.vy?1:0)),a1=Math.atan2(sy,sx),delta=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0)),duration=Math.max(105,Math.abs(end-start)*340),beg=performance.now();
+ if(start<.02)a0=a1,delta=0;
+ return new Promise(done=>{function frame(now){if(my!==token){done();return;}let f=cap((now-beg)/duration,0,1),ease=smooth(f),a=a0+delta*smooth(cap(f*1.65,0,1)),q=start+(end-start)*ease,back=target>=0?smooth(cap((f-.22)/.78,0,1)):0;paint(p,Math.cos(a),Math.sin(a),q,back,target);if(f<1)requestAnimationFrame(frame);else {if(end===1&&target>=0)paint(p,sx,sy,1,1,target);done();}}requestAnimationFrame(frame);});
 }
-function clearMotion(p){let a=els.get(p.i);if(a){a.style.transform='';a.firstChild.style.transform=pose();a.classList.remove('manipulating');}if(p.j>=0){let n=els.get(p.j);if(n){n.style.transform='';n.style.opacity='';n.firstChild.style.transform=pose();n.classList.remove('sink');}}}
-function preview(p,e){let dx=e.clientX-p.x,dy=e.clientY-p.y,d=Math.max(Math.abs(dx),Math.abs(dy));p.max=Math.max(p.max,Math.hypot(dx,dy));
- if(d<3){paint(p,0);return;}let [sx,sy]=direction(dx,dy);setTarget(p,sx,sy);
- let amount=cap(d/(edge()*.98),0,.94);paint(p,amount);let t=b[p.i];if(t.o&&amount>.12){let arrow=sx===1?'→':sx===-1?'←':sy===1?'↓':'↑';say(arrow+' '+rotate(t.o,sx,sy)[0]);}
-}
-function finishMotion(p,end,my){
- let start=p.progress, duration=Math.max(80,Math.abs(end-start)*330),beg=performance.now();
- return new Promise(done=>{function frame(now){if(my!==token){done();return;}let f=cap((now-beg)/duration,0,1),eased=1-Math.pow(1-f,2.5);paint(p,start+(end-start)*eased);if(f<1)requestAnimationFrame(frame);else done();}requestAnimationFrame(frame);});
-}
-board.addEventListener('pointerdown',e=>{if(busy||won||pointer||!e.isPrimary||e.button!==0)return;let i=indexAt(e);if(i<0)return;e.preventDefault();if(trophy(b[i])){say('Трофей — неподвижный',true);return;}pointer={id:e.pointerId,i,x:e.clientX,y:e.clientY,start:performance.now(),max:0,sx:0,sy:0,j:-1,progress:0};board.setPointerCapture(e.pointerId);els.get(i).classList.add('manipulating');});
+board.addEventListener('pointerdown',e=>{if(busy||won||pointer||!e.isPrimary||e.button!==0)return;let i=indexAt(e);if(i<0)return;e.preventDefault();if(trophy(b[i])){say('Трофей — неподвижный',true);return;}pointer={id:e.pointerId,i,x:e.clientX,y:e.clientY,start:performance.now(),max:0,vx:1,vy:0,progress:0,neighbors:around(i)};board.setPointerCapture(e.pointerId);els.get(i).classList.add('manipulating');for(let n of pointer.neighbors)els.get(n.i).classList.add('sink');});
 board.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId)return;e.preventDefault();preview(pointer,e);});
 board.addEventListener('pointercancel',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;busy=true;let my=token;await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}});
-board.addEventListener('pointerup',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;let i=p.i,el=els.get(i),dx=e.clientX-p.x,dy=e.clientY-p.y,my=token,elapsed=performance.now()-p.start,long=elapsed>280,threshold=edge()*(long?.57:.32),dist=Math.max(Math.abs(dx),Math.abs(dy));busy=true;
- if(dist>=threshold){let [sx,sy]=direction(dx,dy);if(sx!==p.sx||sy!==p.sy){paint(p,0);setTarget(p,sx,sy);}if(p.j<0){say('Здесь нельзя перекатить кубик');await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}return;}
- let j=p.j;await finishMotion(p,1,my);if(my!==token)return;moved(b,i,j);render();await resolve(my,[j,i]);return;
+board.addEventListener('pointerup',async e=>{if(pointer?.id!==e.pointerId)return;let p=pointer;pointer=null;let i=p.i,el=els.get(i),dx=e.clientX-p.x,dy=e.clientY-p.y,my=token,elapsed=performance.now()-p.start,long=elapsed>280,threshold=edge()*(long?.64:.34),dist=Math.max(Math.abs(dx),Math.abs(dy));busy=true;
+ if(dist>=threshold){let [sx,sy]=direction(dx,dy),j=destination(i,sx,sy);if(j<0){say('Здесь нельзя перекатить кубик');await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;}return;}
+ await finishMotion(p,1,my,sx,sy,j);if(my!==token)return;moved(b,i,j);render();await resolve(my,[j,i]);return;
  }
  if(!long&&p.max<edge()*.13&&dist<edge()*.13&&b[i].o){clearMotion(p);el.classList.add('manipulating');let ms=320;el.firstChild.animate([{transform:pose()},{transform:pose(0,180)}],{duration:ms,easing:'cubic-bezier(.22,.67,.3,1)',fill:'forwards'});await wait(ms);if(my!==token)return;b[i]={...b[i],o:rotate(rotate(b[i].o,1,0),1,0)};render();await resolve(my,[i]);return;}
  await finishMotion(p,0,my);if(my===token){clearMotion(p);busy=false;if(!b[i].o)say('Кубик без значения');else if(p.max>edge()*.12)say('Грани просмотрены · без хода');}
